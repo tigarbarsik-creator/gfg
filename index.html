@@ -4,7 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Dont</title>
-    <script src="js.js">defer</script>
+    <script src="server.js" defer></script>
+
      <style>
         body { font-family: Arial, sans-serif; margin: 40px; }
         .container { max-width: 600px; margin: 0 auto; }
@@ -14,6 +15,7 @@
         progress { width: 100%; margin-top: 10px; height: 20px; }
         .file-list a { display: block; margin: 5px 0; padding: 5px; background: #f8f9fa; text-decoration: none; }
         .status { margin-top: 10px; font-weight: bold; }
+        .loading { color: #666; font-style: italic; }
     </style>
 </head>
 <body>
@@ -33,6 +35,7 @@
         <div class="download-section">
             <h2>Доступные файлы для скачивания</h2>
             <button onclick="loadFiles()">Обновить список</button>
+            <div id="loadingIndicator" class="loading" style="display:none;">Загрузка списка файлов...</div>
             <div id="fileList" class="file-list"></div>
         </div>
     </div>
@@ -68,11 +71,11 @@
                     if (e.lengthComputable) {
                         const percent = (e.loaded / e.total) * 100;
                         progressBar.value = percent;
-                }
-            });
+            }
+        });
 
-                xhr.addEventListener('load', () => {
-                    if (xhr.status === 200) {
+        xhr.addEventListener('load', () => {
+            if (xhr.status === 200) {
                 status.textContent = 'Файл успешно загружен!';
                 loadFiles();
             } else {
@@ -87,22 +90,41 @@
         xhr.open('POST', '/upload');
         xhr.send(formData);
             } catch (error) {
-                status.textContent = `Ошибка: ${error.message}`;
+                console.error('Ошибка загрузки:', error);
+                status.textContent = `Критическая ошибка: ${error.message}`;
             } finally {
                 progressBar.style.display = 'none';
             }
         }
 
         async function loadFiles() {
+            const loadingIndicator = document.getElementById('loadingIndicator');
+            const fileList = document.getElementById('fileList');
+
+            loadingIndicator.style.display = 'block';
+            fileList.innerHTML = '';
+
             try {
                 const response = await fetch('/files');
-                const files = await response.json();
-                const fileList = document.getElementById('fileList');
-                fileList.innerHTML = files.map(filename =>
-                    `<a href="/uploads/${filename}" download="${filename}">${filename}</a>`
-                ).join('<br>');
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+        }
+
+                const data = await response.json();
+                const files = Array.isArray(data) ? data : data.files || [];
+
+                if (files.length === 0) {
+                    fileList.innerHTML = '<div>Файлы не найдены</div>';
+        } else {
+            fileList.innerHTML = files.map(filename =>
+                `<div><a href="/uploads/${filename}" download="${filename}">${filename}</a></div>`
+            ).join('');
+        }
             } catch (error) {
                 console.error('Ошибка загрузки списка файлов:', error);
+                fileList.innerHTML = `<div style="color: red;">Ошибка загрузки: ${error.message}</div>`;
+            } finally {
+                loadingIndicator.style.display = 'none';
             }
         }
 
